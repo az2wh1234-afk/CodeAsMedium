@@ -250,6 +250,7 @@ class Panel {
 //  p5 기본 함수
 // =====================================================================
 function setup() {
+  EX.showReset = EX.mode === 'standalone' || EX.mode === 'controller';
   // 기본 페이지 여백과 스크롤 제거
   document.documentElement.style.margin = '0';
   document.documentElement.style.overflow = 'hidden';
@@ -1127,7 +1128,10 @@ function handlePress() {
   // 새로고침은 언제나 최우선
   if (iconAlpha > 0) {
     const r = resetPos(), ip = rmIconPt(mouseX, mouseY);
-    if (EX.showReset && dist(ip.x, ip.y, r.x, r.y) < RESET_R) { resetAll(); return; }
+    if (EX.showReset && dist(ip.x, ip.y, r.x, r.y) < RESET_R) {
+      if (EX.actions.reset) EX.actions.reset();
+      return;
+    }
   }
   if (descend) return;                       // 들어가는 중에는 조작 없음
   if (gallery) { galleryPress(); return; }   // 액자를 보는 중
@@ -1135,7 +1139,10 @@ function handlePress() {
   const hit = hitTest(mouseX, mouseY);
   if (!hit) return;
 
-  if (hit.type === 'reset') { resetAll(); return; }
+  if (hit.type === 'reset') {
+    if (EX.actions.reset) EX.actions.reset();
+    return;
+  }
 
   // ★ 방 만들기 확장
   if (hit.type === 'save') { rmSavePending = true; return; }
