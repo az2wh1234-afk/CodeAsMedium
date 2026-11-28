@@ -53,3 +53,9 @@ body.output #ex-fs.on { pointer-events: auto; }
 .exa-danger { border-color: #a44 !important; background: linear-gradient(90deg, #a33 calc(var(--hold, 0) * 100%), #2c2c2c calc(var(--hold, 0) * 100%)) !important; }
 
 #ex-admin [hidden] { display: none !important; }
+
+html,
+body,
+#stage {
+  background: #000 !important;
+}
