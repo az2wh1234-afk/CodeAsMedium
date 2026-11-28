@@ -3783,3 +3783,71 @@ function rmQualityChanged() {
   if (rmWallCv) { rmWallCv.width = 0; rmWallCv.height = 0; }
   rmWallKey = '';
 }
+
+// Controller-only viewport: CSS camera, never included in shared room state.
+(function () {
+  if (EX.mode !== 'controller') return;
+  const camera = { z: 1.5, x: 0.65, y: 0.5, gesture: null, blocked: false };
+  const originalLayout = EX.relayout;
+  EX.relayout = function () {
+    originalLayout();
+    if (!EX.viewEl || !EX.view) return;
+    const aw = innerWidth, ah = innerHeight;
+    const base = Math.min(aw / EX.W, ah / EX.H);
+    const scale = base * camera.z;
+    const vw = EX.W * scale, vh = EX.H * scale;
+    const clamp = (n,a,b) => Math.min(b,Math.max(a,n));
+    const vx = vw <= aw ? (aw-vw)/2 : clamp(aw/2-camera.x*vw,aw-vw,0);
+    const vy = vh <= ah ? (ah-vh)/2 : clamp(ah/2-camera.y*vh,ah-vh,0);
+    camera.x = (aw/2-vx)/vw; camera.y = (ah/2-vy)/vh;
+    Object.assign(EX.view,{x0:0,x1:EX.W,rw:EX.W,sx:scale,sy:scale,vx,vy,vw,vh});
+    const el=EX.viewEl;
+    for(const [k,v] of Object.entries({vx,vy,vw,vh,cw:vw,ch:vh,cx:0})) el.style.setProperty('--'+k,v+'px');
+  };
+  const point = t => ({x:t.clientX,y:t.clientY});
+  const pair = ts => {
+    const a=point(ts[0]),b=point(ts[1]);
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  };
+  const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
+  window.addEventListener('touchstart',e=>{
+    if(EX.ui(e)) return;
+    if(e.touches.length>=2){
+      stop(e); EX.releaseAll('viewport'); EX.ptr.down=false; EX.ptr.active=false;
+      camera.blocked=true;
+      const p=pair(e.touches),v=EX.view;
+      camera.gesture={...p,z:camera.z,worldX:(p.x-v.vx)/v.sx,worldY:(p.y-v.vy)/v.sy};
+    } else if(camera.blocked) stop(e);
+  },{capture:true,passive:false});
+  window.addEventListener('touchmove',e=>{
+    if(EX.ui(e))return;
+    if(!camera.blocked)return;
+    stop(e);
+    if(!camera.gesture||e.touches.length<2)return;
+    const p=pair(e.touches),g=camera.gesture;
+    camera.z=Math.min(4,Math.max(1,g.z*p.d/g.d));
+    const scale=Math.min(innerWidth/EX.W,innerHeight/EX.H)*camera.z;
+    camera.x=(g.worldX+(innerWidth/2-p.x)/scale)/EX.W;
+    camera.y=(g.worldY+(innerHeight/2-p.y)/scale)/EX.H;
+    EX.relayout();
+  },{capture:true,passive:false});
+  const end=e=>{
+    if(!camera.blocked)return;
+    stop(e);
+    if(e.touches.length===0){camera.blocked=false;camera.gesture=null;EX.ptr.down=false;EX.ptr.active=false;EX.releaseAll('viewport end');}
+  };
+  window.addEventListener('touchend',end,{capture:true,passive:false});
+  window.addEventListener('touchcancel',end,{capture:true,passive:false});
+  // Do not allow compatibility mouse events to manipulate objects during a gesture.
+  const canAct=EX.canAct;
+  EX.canAct=function(){return !camera.blocked && canAct.apply(EX,arguments);};
+  const install=()=>{
+    const bar=document.createElement('div');bar.className='ex-ui';
+    bar.style.cssText='position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483646;display:flex;gap:8px;';
+    const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='font:14px sans-serif;color:#fff;background:rgba(30,30,30,.85);border:1px solid #777;border-radius:20px;padding:10px 16px;touch-action:manipulation;';b.onclick=fn;bar.appendChild(b);};
+    button('전체 방 보기',()=>{camera.z=1;camera.x=.5;camera.y=.5;EX.relayout();});
+    button('확대 보기',()=>{camera.z=1.5;camera.x=.65;camera.y=.5;EX.relayout();});
+    document.body.appendChild(bar); EX.relayout();
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
+})();
