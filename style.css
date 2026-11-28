@@ -1,0 +1,55 @@
+/* 페이지 여백·스크롤·확대·텍스트 선택을 모두 막고, 캔버스만 화면에 둔다 (아이패드 Safari 가로 모드) */
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: #f8f8f8;
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+main { display: none; }
+#stage { position: fixed; inset: 0; overflow: hidden; }
+#view { position: absolute; overflow: hidden; background: #f8f8f8; }
+/* 독립 실행(유동): 창 전체 */
+#view.fluid { inset: 0; }
+/* 전시(고정 장면): 가상 장면을 비율 유지로 두거나(조작) 절반만 보이게(출력) 자름 */
+#view.scene { left: var(--vx); top: var(--vy); width: var(--vw); height: var(--vh); }
+#view.scene canvas#defaultCanvas0, #view.scene canvas:not(#ex-calib) {
+  position: absolute !important; left: var(--cx) !important; top: 0 !important;
+  width: var(--cw) !important; height: var(--ch) !important;
+}
+canvas { display: block; touch-action: none; }
+body.output, body.output canvas { cursor: none; }
+body.output #stage { pointer-events: none; }   /* 출력 화면은 클릭·터치에 반응하지 않음 */
+#ex-calib { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+
+/* ── 관리자 UI (평소에는 보이지 않음) ───────────────────────────── */
+.ex-ui { font: 12px/1.45 ui-monospace, Menlo, monospace; }
+#ex-fs {
+  position: fixed; right: 10px; top: 10px; z-index: 30; width: 40px; height: 40px;
+  border: 0; border-radius: 8px; background: rgba(0,0,0,.35); color: #fff; font-size: 22px;
+  opacity: 0; pointer-events: none; transition: opacity .4s; touch-action: manipulation;
+}
+#ex-fs.on { opacity: .75; pointer-events: auto; }
+body.output #ex-fs.on { pointer-events: auto; }
+#ex-dot { position: fixed; left: 6px; bottom: 6px; z-index: 30; width: 6px; height: 6px; border-radius: 50%; background: transparent; pointer-events: none; }
+#ex-dot.bad { background: rgba(230,70,50,.75); }
+#ex-fpshud { position: fixed; left: 8px; top: 8px; z-index: 30; padding: 2px 6px; background: rgba(0,0,0,.55); color: #9f9; border-radius: 4px; pointer-events: none; }
+#ex-admin {
+  position: fixed; left: 10px; top: 10px; z-index: 40; width: min(360px, calc(100vw - 20px)); max-height: calc(100vh - 20px);
+  overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  padding: 10px 12px; background: rgba(18,18,18,.94); color: #e8e8e8; border-radius: 10px;
+  box-shadow: 0 6px 30px rgba(0,0,0,.5); pointer-events: auto;
+}
+#ex-admin[hidden] { display: none; }
+#ex-admin button, #ex-admin select, #ex-admin input { font: inherit; }
+#ex-admin button { padding: 7px 10px; border: 1px solid #555; border-radius: 6px; background: #2c2c2c; color: #eee; touch-action: manipulation; }
+#ex-admin input[type=email], #ex-admin input[type=password] { width: 100%; box-sizing: border-box; margin: 2px 0; padding: 7px; background: #111; color: #eee; border: 1px solid #555; border-radius: 6px; -webkit-user-select: text; user-select: text; }
+.exa-h { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.exa-h span { opacity: .6; flex: 1; }
+.exa-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+#ex-admin pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font: inherit; }
+#exa-err { color: #f0a090; }
+.exa-danger { border-color: #a44 !important; background: linear-gradient(90deg, #a33 calc(var(--hold, 0) * 100%), #2c2c2c calc(var(--hold, 0) * 100%)) !important; }
+
+#ex-admin [hidden] { display: none !important; }
