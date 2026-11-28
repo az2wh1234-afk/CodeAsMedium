@@ -3787,11 +3787,13 @@ function rmQualityChanged() {
 // Controller-only viewport: CSS camera, never included in shared room state.
 (function () {
   if (EX.mode !== 'controller') return;
-  const camera = { z: 1.5, x: 0.65, y: 0.5, gesture: null, blocked: false };
+  const camera = { z: 1, x: 0.5, y: 0.5, gesture: null, blocked: false };
+  let viewportBar = null;
   const originalLayout = EX.relayout;
   EX.relayout = function () {
     originalLayout();
     if (!EX.viewEl || !EX.view) return;
+    if (viewportBar) viewportBar.style.display = camera.z > 1.01 ? 'flex' : 'none';
     const aw = innerWidth, ah = innerHeight;
     const base = Math.min(aw / EX.W, ah / EX.H);
     const scale = base * camera.z;
@@ -3845,8 +3847,9 @@ function rmQualityChanged() {
     const bar=document.createElement('div');bar.className='ex-ui';
     bar.style.cssText='position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483646;display:flex;gap:8px;';
     const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='font:14px sans-serif;color:#fff;background:rgba(30,30,30,.85);border:1px solid #777;border-radius:20px;padding:10px 16px;touch-action:manipulation;';b.onclick=fn;bar.appendChild(b);};
-    button('전체 방 보기',()=>{camera.z=1;camera.x=.5;camera.y=.5;EX.relayout();});
-    button('확대 보기',()=>{camera.z=1.5;camera.x=.65;camera.y=.5;EX.relayout();});
+    button('View entire room',()=>{camera.z=1;camera.x=.5;camera.y=.5;EX.relayout();});
+    viewportBar = bar;
+    bar.style.display = 'none';
     document.body.appendChild(bar); EX.relayout();
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
