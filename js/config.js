@@ -22,8 +22,9 @@ window.EXHIBIT_CONFIG = {
   // 비워 두면 같은 브라우저 안의 탭끼리만 동기화되는 '로컬 모드'로 동작합니다. (README 3장 참고)
   // anonKey 는 공개용 키라서 프런트엔드에 들어가도 되지만, service_role 키는 절대 넣지 마세요.
   supabase: {
-    url: '',        // 예) 'https://abcdxyz.supabase.co'
-    anonKey: '',    // 예) 'eyJhbGciOi...' (Project Settings → API → anon public)
+    url: 'https://xbwoeyboxodigufqfejx.supabase.co/rest/v1/',        // 예) 'https://abcdxyz.supabase.co'
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhid29leWJveG9kaWd1ZnFmZWp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4OTM5MjEsImV4cCI6MjExMTQ2OTkyMX0.ch6OpIl9R-UQYbrNHkxMRX-PL8unUP1dDJmXFZi1uzY
+',    // 예) 'eyJhbGciOi...' (Project Settings → API → anon public)
     libUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',
     libFallback: 'libraries/supabase.min.js'
   },
