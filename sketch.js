@@ -369,7 +369,6 @@ function draw() {
   rmDrawHandles();                        // ★ 크기·빛 세기 핸들 (저장 이미지에는 찍히지 않음)
   rmCornerWarp();                         // ★ 코너 미리보기(원근): 완성된 장면을 두 벽으로 기울임
   if (!EX.readOnly) rmDrawSaveIcon();     // ★ 저장 아이콘 (출력 화면에서는 숨김)
-  if (EX.fluid) rmDrawCornerIcon();       // ★ 코너 미리보기 아이콘 (전시 출력에서는 평면 원본을 그대로 분할하므로 없음)
   drawResetIcon(dt);                      // 5) 새로고침 아이콘 — 카메라와 무관하게 항상 마지막 (전시에서는 관리자 패널로 이동)
 
   if (!EX.readOnly) updateCursor();
@@ -1065,8 +1064,6 @@ function hitTest(mx, my) {
       const sp = rmSavePos();
       if (dist(ip.x, ip.y, sp.x, sp.y) < RESET_R) return { type: 'save' };
     }
-    const cp = rmCornerPos();                               // ★ 코너 미리보기 아이콘
-    if (EX.fluid && dist(ip.x, ip.y, cp.x, cp.y) < RESET_R) return { type: 'corner' };
   }
   // ★ 램프·쿠션·분리된 조각의 핸들, 램프·쿠션 본체
   const near = rmObjectUnder(mx, my, rmTouch ? 32 : 16);
@@ -1139,7 +1136,6 @@ function handlePress() {
 
   // ★ 방 만들기 확장
   if (hit.type === 'save') { rmSavePending = true; return; }
-  if (hit.type === 'corner') { rmCycleCorner(); return; }
   if (hit.type === 'handle') { rmStartHandleDrag(hit); hasInteracted = true; return; }
   if (hit.type === 'thing') { rmStartThingDrag(hit.t); hasInteracted = true; return; }
   if (hit.type === 'sun' || hit.type === 'cloud' || hit.type === 'moon' || hit.type === 'rain' || hit.type === 'mountain' || hit.type === 'sky') { rmStartLift(hit.type, hit); hasInteracted = true; return; }
@@ -2128,7 +2124,6 @@ function rmContextMenu(e) {
 // 마우스를 올린 오브젝트에: Q/E 회전 · D 복제 · [ ] 앞뒤 한 단계 · Delete 삭제
 function keyPressed() {
   if (EX.readOnly) return;
-  if (!drag && !gallery && !descend && typeof key === 'string' && key.toLowerCase() === 'c') { rmCycleCorner(); return false; } // ★ 코너 미리보기
   const o = rmHoverTarget();
   if (!o || drag) return;
   const k = (typeof key === 'string') ? key.toLowerCase() : '';
