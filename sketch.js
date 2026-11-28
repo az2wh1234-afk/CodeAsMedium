@@ -260,7 +260,10 @@ function setup() {
 
   // ★ 아이패드: 확대·스크롤·길게 누르기 메뉴 방지, 손가락/펜/마우스 전환 감지
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault());
-  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => {
+    if (rmIsAdminUI(e)) return;
+    e.preventDefault();
+  }, { passive: false });
   document.addEventListener('selectstart', e => e.preventDefault());
   window.addEventListener('pointerdown', e => rmSetTouch(e.pointerType !== 'mouse'), true);
   window.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') rmSetTouch(false); }, true);
@@ -1362,6 +1365,7 @@ function updateCursor() {
 
 // 마우스 (p5 1.x / 2.x 모두 동작하도록 이벤트의 button 값으로 왼쪽 버튼 판정)
 function mousePressed(e) {
+  if (rmIsAdminUI(e)) return;
   if (e && typeof e.button === 'number' && e.button !== 0) return;
   rmRemapMouse();
   if (!EX.canAct()) return;               // ★ 출력 화면·쓰기 권한 없음·장면 밖(여백) 누름은 무시
@@ -1372,17 +1376,40 @@ function mouseDragged() { if (EX.readOnly) return; rmRemapMouse(); rmLastActive 
 function mouseReleased() { if (EX.readOnly) return; rmRemapMouse(); handleRelease(false); }
 
 // 터치 (브라우저 기본 스크롤·확대 방지)
-function touchStarted() {
+function rmIsAdminUI(e) {
+  return !!(e && e.target && e.target.closest && e.target.closest('.ex-ui'));
+}
+
+function touchStarted(e) {
+  if (rmIsAdminUI(e)) return true;
   if (EX.readOnly) return false;
   rmSetTouch(true);
-  if (drag && touches.length > 1) return false;   // ★ 두 번째 손가락은 무시 (진행 중인 조작 유지)
+  if (drag && touches.length > 1) return false;
   rmRemapMouse();
-  if (!EX.canAct()) return false;                 // ★ 쓰기 권한 없음·여백 터치는 무시
-  rmLastActive = millis(); handlePress();
+  if (!EX.canAct()) return false;
+  rmLastActive = millis();
+  handlePress();
   return false;
 }
-function touchMoved() { if (EX.readOnly) return false; if (!drag && touches.length > 1) return false; rmRemapMouse(); rmLastActive = millis(); handleDrag(); return false; }
-function touchEnded() { if (EX.readOnly) return false; if (touches.length > 0) return false; rmRemapMouse(); handleRelease(false); return false; }
+
+function touchMoved(e) {
+  if (rmIsAdminUI(e)) return true;
+  if (EX.readOnly) return false;
+  if (!drag && touches.length > 1) return false;
+  rmRemapMouse();
+  rmLastActive = millis();
+  handleDrag();
+  return false;
+}
+
+function touchEnded(e) {
+  if (rmIsAdminUI(e)) return true;
+  if (EX.readOnly) return false;
+  if (touches.length > 0) return false;
+  rmRemapMouse();
+  handleRelease(false);
+  return false;
+}
 
 // =====================================================================
 //  보조 함수
