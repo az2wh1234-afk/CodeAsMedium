@@ -858,12 +858,12 @@ function resetAll() {
   iconAlpha = 0;
 }
 
-// 창 ↔ 액자 (액자가 되는 순간의 장면에서 그림이 멈춤, 액자가 되면 화면이 다가감)
+// 창 ↔ 액자: 장면만 멈추고 화면 위치와 배율은 유지
 function toggleFrame(p) {
   p.framed = !p.framed;
   if (p.framed) {
     p.frameTime = exT();
-    startGallery(p);
+    // Framing freezes the image without moving the camera.
   }
 }
 
@@ -875,10 +875,10 @@ function camIdentity() {
   cam.s = 1; cam.cx = width / 2; cam.cy = height / 2;
 }
 
-// 목표 지점 T가 화면 중앙으로 오면서 sEnd 배율까지 확대되는 카메라 (e: 0~1)
+// 문 위치 T를 화면의 같은 자리에 고정한 채 확대 (e: 0~1)
 function camToward(T, sEnd, e) {
   const s = Math.exp(Math.log(sEnd) * e);
-  const spx = lerp(T.x, width / 2, e), spy = lerp(T.y, height / 2, e);
+  const spx = T.x, spy = T.y;
   cam.s = s;
   cam.cx = T.x - (spx - width / 2) / s;
   cam.cy = T.y - (spy - height / 2) / s;
