@@ -299,6 +299,122 @@ EX.logErr = function (msg) {
   while (e.length > 8) e.shift();
 };
 
+
+// ---------------------------------------------------------------------
+//  연결 설정 검사 / 진단 (키 전체는 어디에도 출력하지 않음: 존재·길이·종류·역할만)
+// ---------------------------------------------------------------------
+EX.build = '20261128-3';      // index.html 의 ?v= 값과 같아야 함 (다르면 브라우저가 옛 파일을 실행 중)
+
+EX.sbKeyInfo = function (k) {
+  k = String(k == null ? '' : k);
+  const o = { present: k.length > 0, len: k.length, ws: /\s/.test(k), nonAscii: /[^\x21-\x7e]/.test(k), kind: k ? 'unknown' : 'none', role: '', ref: '' };
+  if (/^sb_publishable_/.test(k)) o.kind = 'publishable';
+  else if (/^sb_secret_/.test(k)) o.kind = 'SECRET';
+  else if (/^eyJ/.test(k) && k.split('.').length === 3) {
+    o.kind = 'jwt';
+    try {
+      let b = k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      b += '='.repeat((4 - b.length % 4) % 4);
+      const j = JSON.parse(atob(b));
+      o.role = String(j.role || ''); o.ref = String(j.ref || '');
+    } catch (e) { o.kind = 'jwt-unreadable'; }
+  }
+  return o;
+};
+
+// supabase 설정을 정리하고(공백·따옴표·/rest/v1 제거) 문제 목록을 돌려줌. 문제가 없으면 problems 가 비어 있음.
+EX.sbCheck = function (S) {
+  S = S || {};
+  const rawUrl = S.url == null ? '' : String(S.url), rawKey = S.anonKey == null ? '' : String(S.anonKey);
+  let url = rawUrl.trim().replace(/^['"“”‘’]+|['"“”‘’]+$/g, '').replace(/\/+$/, '').replace(/\/(rest|auth|realtime|storage)\/v1.*$/, '');
+  const key = rawKey.replace(/\s+/g, '').replace(/^['"“”‘’]+|['"“”‘’]+$/g, '');
+  const ki = EX.sbKeyInfo(key);
+  const problems = [];
+  let host = '', ref = '';
+  if (!url) problems.push('URL 이 비어 있음 (supabase.url)');
+  else {
+    try {
+      const u = new URL(url); host = u.hostname;
+      if (u.protocol !== 'https:') problems.push('URL 이 https:// 로 시작하지 않음');
+      const m = host.match(/^([a-z0-9]+)\.supabase\.(co|in)$/); ref = m ? m[1] : '';
+      if (!m) problems.push('URL 호스트가 *.supabase.co 형태가 아님: ' + host);
+    } catch (e) { problems.push('URL 형식이 올바르지 않음 (https://xxxx.supabase.co)'); }
+  }
+  if (!key) problems.push('anon 키가 비어 있음 (supabase.anonKey)');
+  else {
+    if (ki.kind === 'SECRET' || ki.role === 'service_role') problems.push('service_role/secret 키가 들어 있음 — 프런트엔드에 쓰면 안 되어 사용을 거부함. anon(publishable) 키로 바꾸고, 이미 공개 저장소에 올렸다면 그 키를 폐기(재발급)하세요');
+    if (ki.nonAscii) problems.push('키에 보이지 않는 문자/한글/특수 따옴표가 섞여 있음');
+    if (ki.kind === 'unknown' || ki.kind === 'jwt-unreadable') problems.push('키 모양이 Supabase 키가 아님 (eyJ… 로 시작하는 anon public 또는 sb_publishable_…)');
+    if (ki.kind === 'jwt' && ki.role && ki.role !== 'anon') problems.push('키의 role 이 anon 이 아님: ' + ki.role);
+    if (ki.kind === 'jwt' && ki.ref && ref && ki.ref !== ref) problems.push('키가 다른 프로젝트의 것임 (키의 프로젝트 ≠ URL 의 프로젝트)');
+  }
+  return { url, key, host, keyInfo: ki, problems, cleaned: (url !== rawUrl) || (key !== rawKey) };
+};
+
+// 진단 보고서 (비밀 값 없음). 관리자 패널의 '진단' 버튼 또는 콘솔에서 EXdiag()
+EX.diag = async function () {
+  const R = { build: EX.build, when: new Date().toISOString(), page: location.pathname + (location.search ? '?…' : ''), lines: [] };
+  const L = R.lines, add = (ok, text) => L.push((ok === true ? '✔ ' : ok === false ? '✘ ' : '· ') + text);
+  const D = window.__EXD || { errs: [] };
+  const cfg = window.EXHIBIT_CONFIG;
+  // 1) 스크립트 태그와 빌드
+  const tags = Array.prototype.map.call(document.scripts, t => t.getAttribute('src') || '').filter(Boolean);
+  const cfgTag = tags.find(t => /js\/config\.js/.test(t)), exTag = tags.find(t => /js\/exhibit\.js/.test(t));
+  add(null, '실행 중인 빌드 ' + EX.build + ' / index.html 이 요청한 exhibit.js: ' + (exTag || '없음'));
+  const qv = exTag && (exTag.match(/[?&]v=([^&]+)/) || [])[1];
+  if (qv && qv !== EX.build) add(false, 'index.html 의 ?v=' + qv + ' 와 실행 중인 exhibit.js 빌드(' + EX.build + ')가 다름 → 브라우저가 옛 JS 를 실행 중 (강력 새로고침/시크릿 창)');
+  add(null, 'config.js 요청 경로: ' + (cfgTag || (D.cfgSrc || '기록 없음')));
+  // 2) 로딩/실행 오류
+  if (D.errs && D.errs.length) D.errs.slice(0, 6).forEach(e => add(false, e.kind === 'load' ? '파일 로드 실패: ' + e.file : '스크립트 오류: ' + e.msg + ' (' + e.file + ':' + e.line + ':' + e.col + ')'));
+  else add(true, '스크립트 로드/실행 오류 없음');
+  // 3) 설정 객체
+  if (!cfg) add(false, 'window.EXHIBIT_CONFIG 가 없음 → config.js 가 로드되지 않았거나 실행 중 문법 오류로 중단됨');
+  else {
+    add(true, '설정 객체 있음. 최상위 키: ' + Object.keys(cfg).join(', '));
+    add(null, '설정 파일 버전: ' + (cfg.version || '(version 항목 없음 → 옛 config.js 이거나 version 줄이 지워짐)') + ' / 끝까지 실행됨: ' + (D.cfgEnd ? '예' : '아니오'));
+    const S = cfg.supabase;
+    if (!S) add(false, 'config.supabase 항목이 없음 (키 이름이 supabase 인지 확인)');
+    else {
+      add(null, 'supabase 하위 키: ' + Object.keys(S).join(', '));
+      const chk = EX.sbCheck(S), ki = chk.keyInfo;
+      add(null, 'url 존재: ' + (S.url ? '예, 호스트 ' + chk.host : '아니오'));
+      add(null, 'anonKey 존재: ' + (ki.present ? '예, 길이 ' + ki.len + ', 종류 ' + ki.kind + (ki.role ? ', role ' + ki.role : '') + (ki.ws ? ', 공백 포함' : '') : '아니오'));
+      if (chk.cleaned) add(null, '값 앞뒤의 공백/따옴표/경로는 자동으로 정리해서 사용');
+      chk.problems.forEach(p => add(false, p));
+      if (!chk.problems.length) add(true, '설정 값 형식 정상');
+    }
+  }
+  // 4) 서버가 실제로 내려주는 config.js (캐시 무시) — 값은 출력하지 않고 형태만 검사
+  try {
+    const src = (cfgTag || 'js/config.js').split('?')[0];
+    const r = await fetch(src + '?nc=' + Date.now(), { cache: 'no-store' });
+    add(r.ok, '서버의 config.js 응답 ' + r.status + (r.ok ? '' : ' → 경로/배포 확인'));
+    if (r.ok) {
+      const txt = await r.text();
+      let syn = null; try { new Function(txt); } catch (e) { syn = e.message; }
+      add(syn === null, syn === null ? '서버의 config.js 문법 정상' : '서버의 config.js 문법 오류: ' + syn + ' → 따옴표·쉼표·중괄호 확인');
+      const emptyU = /\burl\s*:\s*(['"])\s*\1/.test(txt), emptyK = /\banonKey\s*:\s*(['"])\s*\1/.test(txt);
+      if (syn === null) add(!(emptyU || emptyK), '서버의 config.js 에 url/anonKey 값 ' + ((emptyU || emptyK) ? '이 비어 있음 (커밋/배포 확인)' : '이 채워져 있음'));
+      add(null, '서버 파일 크기 ' + txt.length + 'B, version 줄 ' + (/version\s*:/.test(txt) ? '있음' : '없음') + ', 끝 표시 ' + (/__EXD\.cfgEnd/.test(txt) ? '있음' : '없음'));
+      if (cfg && syn === null) {
+        const sUrl = (txt.match(/\burl\s*:\s*['"]([^'"]*)['"]/) || [])[1] || '';
+        const runUrl = (cfg.supabase && cfg.supabase.url) || '';
+        if (sUrl && !runUrl) add(false, '서버 파일에는 url 이 있는데 페이지가 실행한 설정에는 없음 → 브라우저 캐시');
+      }
+    }
+  } catch (e) { add(false, '서버 config.js 를 가져오지 못함: ' + (e && e.message)); }
+  // 5) 연결 선택 결과
+  const n = EX.net, want = new URLSearchParams(location.search).get('transport') || (cfg && cfg.transport) || 'auto';
+  add(null, '요청한 전송 ' + want + ' → 사용 중 ' + n.transport + ' / 상태 ' + n.status + ' / 역할 ' + (n.role || '-'));
+  add(null, 'supabase-js 로드됨: ' + (window.supabase && window.supabase.createClient ? '예' : '아니오 (연결을 시작하기 전이면 정상)'));
+  // 결론
+  const bad = L.find(x => x.charAt(0) === '✘');
+  R.verdict = bad ? '문제: ' + bad.slice(2) : '설정 로딩은 정상으로 보임';
+  R.text = L.join('\n') + '\n→ ' + R.verdict;
+  return R;
+};
+window.EXdiag = function () { return EX.diag().then(r => { console.log(r.text); return r.text; }); };
+
 // ---------------------------------------------------------------------
 //  보정 화면 — 중앙선·격자·출력 방향 (관객용 화면에서는 보이지 않음)
 // ---------------------------------------------------------------------
@@ -443,6 +559,8 @@ EX.buildUI = function () {
     '<input id="exa-pw" type="password" placeholder="비밀번호" autocomplete="current-password"><button type="button" id="exa-in">로그인</button></div>' +
     '<div class="exa-row"><button type="button" id="exa-out" hidden>로그아웃</button>' +
     '<button type="button" id="exa-reset" class="exa-danger" hidden>전체 초기화 (2초 길게 누름)</button></div>' +
+    '<div class="exa-row"><button type="button" id="exa-diag">연결 진단</button></div>' +
+    '<pre id="exa-dg" hidden></pre>' +
     '<pre id="exa-err"></pre>';
   document.body.appendChild(p);
 
@@ -456,6 +574,7 @@ EX.buildUI = function () {
   $('exa-push').onclick = () => EX.actions.pushFull && EX.actions.pushFull();
   $('exa-in').onclick = () => EX.actions.login && EX.actions.login($('exa-em').value.trim(), $('exa-pw').value);
   $('exa-out').onclick = () => EX.actions.logout && EX.actions.logout();
+  $('exa-diag').onclick = () => { const o = $('exa-dg'); o.hidden = false; o.textContent = '진단 중…'; EX.diag().then(r => { o.textContent = r.text; }, e => { o.textContent = '진단 실패: ' + (e && e.message); }); };
   // 전체 초기화: 2초 길게 눌러야 실행 (실수 방지)
   let holdT = 0, holdRaf = 0;
   const rb = $('exa-reset'), rbText = rb.textContent;
@@ -508,7 +627,7 @@ EX.adminRefresh = function () {
   const n = EX.net, P = EX.perf;
   const dot = document.getElementById('ex-dot');
   if (dot && EX.syncOn) {                       // 관객 화면에는 문제가 있을 때만 아주 작은 점
-    const bad = n.status !== 'open' && performance.now() > 10000;
+    const bad = n.transport === 'config-error' || (n.status !== 'open' && performance.now() > 10000);
     dot.className = 'ex-ui' + (bad ? ' bad' : '');
   }
   const p = document.getElementById('ex-admin');
@@ -531,8 +650,9 @@ EX.adminRefresh = function () {
   }
   if (EX.syncOn) {
     s += '── 연결 ──\n';
+    if (n.transport === 'config-error') s += '✘✘ 연결 설정 오류 — 동기화 안 됨 (아래 \'연결 진단\' 참고)\n';
     s += '전송 ' + n.transport + '   상태 ' + n.status + '   역할 ' + (n.role || '-') + '\n';
-    s += '쓰기 권한 ' + (n.authorized === null ? '확인 전' : n.authorized ? '있음' : '없음') + (n.user ? ' (' + n.user + ')' : '') + '\n';
+    s += '쓰기 권한 ' + (n.transport === 'config-error' ? '없음 (설정 오류)' : n.authorized === null ? '확인 전' : n.authorized ? '있음' : '없음') + (n.transport === 'local' ? ' (local: 이 브라우저 안에서만)' : '') + (n.user && n.transport !== 'local' ? ' (' + n.user + ')' : '') + '\n';
     s += '마지막 수신 ' + age + '   송신 ' + n.sent + '   수신 ' + n.recv + '   누락 ' + n.gaps + '\n';
     s += '시계 보정 ' + n.offsetMs + 'ms   seq ' + n.seq + '   rev ' + n.rev + '\n';
     if (n.conflict) s += '⚠ 다른 조작 기기가 같은 방에 쓰는 중\n';

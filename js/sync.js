@@ -433,6 +433,18 @@ function ExLocalTransport(room) {
   };
 }
 
+// 설정이 잘못되었을 때: 연결하지 않고 오류 상태로 둠 (local 로 위장하지 않음)
+function ExErrorTransport(msg) {
+  return {
+    name: 'config-error',
+    start(onMsg, onStatus, onAuth) { onStatus('error', msg); onAuth(false, ''); },
+    canSend() { return false; }, canPersist() { return false; },
+    send() { return Promise.resolve(); }, persist() { return Promise.resolve(); },
+    load() { return Promise.resolve(null); },
+    login() { return Promise.reject(new Error(msg)); }, logout() { return Promise.resolve(); }
+  };
+}
+
 // ---------------------------------------------------------------------
 //  전송 계층 2: Supabase Realtime (private Broadcast + room_state 테이블)
 //   · 읽기: 누구나 (방 이름만 알면)   · 쓰기: room_admins 에 등록된 로그인 사용자만 (RLS)
@@ -548,12 +560,20 @@ function exSyncStart() {
   const net = EX.net, S = EX.cfg.supabase || {};
   EXS.sid = exsRand(); net.sid = EXS.sid;
   const want = (new URLSearchParams(location.search)).get('transport') || EX.cfg.transport || 'auto';
-  const haveSb = !!(S.url && S.anonKey);
-  const kind = want === 'local' ? 'local' : (want === 'supabase' || haveSb) ? 'supabase' : 'local';
-  if (kind === 'supabase' && !haveSb) { EX.logErr('Supabase 설정(js/config.js)이 비어 있어 로컬 모드로 동작'); }
-  EXS.tr = (kind === 'supabase' && haveSb) ? ExSupabaseTransport(S, EX.room) : ExLocalTransport(EX.room);
+  // 'supabase' 를 명시했거나, 값이 일부라도 채워져 있으면 supabase 를 쓰려는 것으로 봄. 이때 설정이 잘못되면 local 로 몰래 바꾸지 않고 오류로 표시.
+  const wantSb = want === 'supabase' || (want !== 'local' && !!(S.url || S.anonKey));
+  const chk = EX.sbCheck(S);
+  if (wantSb && chk.problems.length) {
+    const msg = 'Supabase 설정 오류: ' + chk.problems[0];
+    if (typeof console !== 'undefined') console.error('[exhibit] ' + msg + ' — 관리자 패널의 "연결 진단" 참고');
+    EXS.tr = ExErrorTransport(msg);
+  } else if (wantSb) {
+    EXS.tr = ExSupabaseTransport(Object.assign({}, S, { url: chk.url, anonKey: chk.key }), EX.room);
+  } else {
+    EXS.tr = ExLocalTransport(EX.room);
+  }
   net.transport = EXS.tr.name; net.status = 'connecting';
-  net.role = EX.isController ? (EXS.tr.name === 'local' ? 'writer' : '') : 'reader';
+  net.role = EX.isController ? (EXS.tr.name === 'local' ? 'writer' : EXS.tr.name === 'config-error' ? 'reader' : '') : 'reader';
 
   EXS.tr.start(exOnMessage, exOnStatus, exOnAuth);
   // 저장된 방 상태 읽기 (출력: 늦게 접속해도 복원, 조작: 새로고침 후에도 방 유지)
